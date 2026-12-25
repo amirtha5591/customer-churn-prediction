@@ -1,134 +1,122 @@
+<div align="center">
+
 # Counterfactual Interference-Based Framework for Actionable Customer Churn Prediction
 
-## Project Overview
+**Go beyond predicting who will leave: recommend what to do about it, within a budget.**
 
-Customer churn is one of the major challenges faced by telecommunication companies. It refers to customers discontinuing the services provided by a company. Retaining existing customers is important for improving business growth and reducing customer loss.
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-1.4%2B-F7931E?logo=scikitlearn&logoColor=white)
+![CatBoost](https://img.shields.io/badge/CatBoost-1.2%2B-FFCC00)
+![Tests](https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white)
 
-This project proposes a machine learning-based framework to predict customer churn and generate actionable customer retention recommendations using counterfactual analysis.
+[Overview](#overview) • [Architecture](#architecture) • [Results](#results) • [Quick start](#quick-start) • [Limitations](#limitations)
 
-Unlike traditional churn prediction systems that only identify customers who are likely to leave, this framework also suggests possible changes that could reduce their predicted churn probability.
+</div>
 
-## Objectives
+---
 
-- Predict customers who are likely to discontinue telecom services.
-- Compare different machine learning classification algorithms.
-- Generate actionable counterfactual recommendations.
-- Estimate prediction uncertainty using bootstrap ensemble models.
-- Optimize customer retention actions under a limited budget.
-- Support better customer retention decision-making.
+## Overview
 
-## Dataset
+A churn score tells a retention team who is at risk, but not which action to take. This project connects churn prediction to feasible, budgeted retention offers on the IBM Telco Customer Churn dataset (7,043 customers).
 
-The project uses the **IBM Telco Customer Churn Dataset**.
+| Capability | What it does |
+| :--- | :--- |
+| **Churn prediction** | Tunes and compares six classifiers with calibration analysis |
+| **Actionable counterfactuals** | Suggests only feasible changes, such as contract upgrades or bounded discounts |
+| **Interference analysis** | Measures whether two retention levers reinforce or overlap each other |
+| **Uncertainty gating** | Uses a 10-member bootstrap ensemble to filter unreliable options |
+| **Budget optimization** | Solves a Multiple-Choice Knapsack problem with at most one offer per customer |
+| **Causal simulation** | Tests causal estimators where the true outcomes are known |
 
-- Total customer records: 7,043
-- Total attributes: 21
-- Target variable: Churn
+## Architecture
 
-Important features include:
-- Customer tenure
-- Monthly charges
-- Total charges
-- Contract type
-- Payment method
-- Internet service
-- Customer demographics
+```mermaid
+flowchart TD
+    A[IBM Telco data] --> B[Validation and leakage audit]
+    B --> C[60/20/20 split and preprocessing]
+    C --> D[Churn models]
+    D --> E[Interference analysis]
+    D --> F[Constrained counterfactual generator]
+    R[Actionability rules] --> F
+    F --> G[Bootstrap uncertainty gate]
+    G --> H[Budget optimizer]
+    H --> I[Recommended offers]
+    S[Synthetic causal simulator] --> T[Causal learners and policy evaluation]
+```
 
-## Algorithms Used
+## Results
 
-The following six machine learning algorithms are implemented:
+**CatBoost on the held-out test set.** The leading models perform very similarly.
 
-1. Logistic Regression
-2. Random Forest
-3. Gradient Boosting
-4. XGBoost
-5. LightGBM
-6. CatBoost
+| ROC-AUC | PR-AUC | F1 | Brier | ECE |
+| :---: | :---: | :---: | :---: | :---: |
+| 0.8476 | 0.6693 | 0.5909 | 0.1346 | 0.0249 |
 
-CatBoost is selected as the primary prediction model based on its validation performance.
+**Counterfactuals for 250 at-risk customers.**
 
-## Proposed Methodology
+| Measure | Unconstrained | Proposed |
+| :--- | :---: | :---: |
+| Predicted churn flipped | 100% | 100% |
+| Feasible actions | 71.2% | **100%** |
+| Mean action cost | $53.44 | $62.76 |
 
-### 1. Data Collection and Preprocessing
-Customer data is collected, validated and processed. Missing values and duplicate records are checked, and categorical features are transformed into suitable numerical representations.
+**Retention policies at a $2,500 budget** (lower-bound estimate of churn cases prevented).
 
-### 2. Model Training
-Six machine learning classification algorithms are trained and evaluated using training, validation and testing datasets.
+| Random | Highest risk | Cost-aware | Proposed |
+| :---: | :---: | :---: | :---: |
+| 6.21 | 7.58 | 13.42 | **14.78** |
 
-### 3. Customer Churn Prediction
-The trained CatBoost model predicts the probability of customer churn.
+The proposed policy significantly outperforms random and highest-risk targeting. Its gain over the cost-aware baseline is **not** statistically significant.
 
-### 4. Counterfactual Analysis
-Alternative customer profiles are generated by modifying actionable customer attributes to identify possible ways of reducing predicted churn probability.
+> These are model-based predictions on observational data, not measured causal effects. The unconstrained baseline was allowed a wider action set.
 
-### 5. Uncertainty Estimation
-A ten-member bootstrap ensemble is used to estimate prediction uncertainty and calculate conservative lower confidence bounds.
+## Quick start
 
-### 6. Retention Budget Optimization
-Multiple-Choice Knapsack Optimization using Mixed Integer Linear Programming (MILP) selects suitable retention actions while satisfying budget constraints.
+```bash
+git clone https://github.com/amirtha5591/customer-churn-prediction.git
+cd customer-churn-prediction
 
-## Technologies Used
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
 
-- Python 3.10
-- Machine Learning
-- Pandas
-- NumPy
-- Scikit-learn
-- CatBoost
-- XGBoost
-- LightGBM
-- Matplotlib
-- Seaborn
-- Mixed Integer Linear Programming
+python experiments/run_all.py    # full pipeline
+pytest                           # test suite
+```
 
-## Model Performance
+The pipeline downloads the dataset if it is missing, then writes metrics to `results/` and plots to `figures/`.
 
-The selected CatBoost model achieved:
+## Project structure
 
-| Metric | Result |
-|---|---:|
-| Test ROC-AUC | 0.8476 |
-| Test PR-AUC | 0.6693 |
+```text
+├── configs/       # Domain constraints and experiment settings
+├── data/          # Raw and processed data
+├── experiments/   # Pipeline, notebook and paper builders
+├── figures/       # Generated plots
+├── notebooks/     # Results walkthrough
+├── reports/       # Paper draft, technical report, literature notes
+├── results/       # Metrics, statistical tests, saved models
+├── src/           # causal, counterfactual, data, evaluation,
+│                  # features, models, optimization, utils
+└── tests/         # Automated tests
+```
 
-The proposed counterfactual generator achieved 100% valid and actionable feasibility on the evaluated 250 at-risk customers.
+## Method notes
 
-The retention optimization process uses a default budget of $2,500.
+**Interference.** IBM Telco has no treatment logs or customer network, so cross-customer causal spillover cannot be identified from it. The project therefore uses two tracks:
 
-*Note: These are experimental model-based results and do not establish real-world causal retention effects.*
+- **Track A, Telco data:** measures interaction between actions on the *same customer*, using the model's predictions.
+- **Track B, simulator:** studies confounding, interacting actions and peer spillover with known ground truth.
 
-## Key Features
+For two actions *j* and *k*, the interaction is `Φ = joint reduction − (reduction from j + reduction from k)`. A negative value means diminishing returns; a positive value means synergy.
 
-- Customer churn prediction
-- Multiple machine learning algorithms
-- Counterfactual recommendation generation
-- Bootstrap uncertainty estimation
-- Interference-aware analysis
-- Budget-constrained retention optimization
-- Model performance visualization
+## Limitations
 
-## Expected Outcome
+- The dataset is a single cross-sectional snapshot with 26.5% churn.
+- Action costs and offer acceptance are assumed.
+- Causal evaluation is synthetic.
+- Real retention impact needs a randomized field trial before deployment.
 
-The proposed framework helps identify customers who are at risk of leaving and provides possible retention recommendations. It combines prediction, explainability and optimization to support data-driven customer retention decisions.
+## Tech stack
 
-## Future Enhancements
-
-- Real-time customer churn monitoring
-- Advanced deep learning models
-- Customer lifetime value integration
-- Improved counterfactual generation
-- Cloud-based deployment
-- Real-world retention campaign evaluation
-
-## Conclusion
-
-This project provides an actionable customer churn prediction framework by integrating machine learning, counterfactual analysis, uncertainty estimation and budget optimization. It aims to help telecommunication companies understand customer churn risks and identify suitable retention strategies.
-
-## Project Domain
-
-Artificial Intelligence | Machine Learning | Data Science | Customer Analytics
-
-## Developed By
-
-Project Team – [Add Team Members' Names]
-
-**Academic Project**
+Python, pandas, NumPy, SciPy (HiGHS), scikit-learn, XGBoost, LightGBM, CatBoost, Matplotlib, Seaborn, pytest
